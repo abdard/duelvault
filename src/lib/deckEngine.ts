@@ -5,6 +5,11 @@ export interface DeckCardEntry {
   name: string;
   type: string;
   frameType: string;
+  atk?: number;
+  def?: number;
+  level?: number;
+  banTcg?: string;
+  priceUsd?: number;
   imageSmall: string;
   count: number;
 }
@@ -41,6 +46,14 @@ export function isExtraDeckCard(card: { frameType: string; type: string }): bool
   );
 }
 
+export function getBanlistLimit(banStatus?: string): number {
+  const key = (banStatus ?? "").toLowerCase();
+  if (key === "banned" || key === "forbidden") return 0;
+  if (key === "limited") return 1;
+  if (key === "semi-limited") return 2;
+  return MAX_COPIES;
+}
+
 export function countDeckCards(entries: DeckCardEntry[]): number {
   return entries.reduce((sum, e) => sum + e.count, 0);
 }
@@ -71,6 +84,11 @@ export function addCardToDeck(deck: DeckState, card: YgoCard): DeckState {
           name: card.name,
           type: card.type,
           frameType: card.frameType,
+          atk: card.atk,
+          def: card.def,
+          level: card.level,
+          banTcg: card.banTcg,
+          priceUsd: card.priceUsd,
           imageSmall: card.imageSmall,
           count: 1,
         },
@@ -110,6 +128,25 @@ export function getMainDeckRatios(main: DeckCardEntry[]): {
   return { monsters, spells, traps };
 }
 
+export function getDeckTotalPriceUsd(deck: DeckState): number {
+  const sum = (list: DeckCardEntry[]) =>
+    list.reduce((acc, item) => acc + (item.priceUsd ?? 0) * item.count, 0);
+  return Math.round((sum(deck.main) + sum(deck.extra)) * 100) / 100;
+}
+
+export function getBanlistWarnings(deck: DeckState): string[] {
+  const warnings: string[] = [];
+  for (const entry of [...deck.main, ...deck.extra]) {
+    const maxAllowed = getBanlistLimit(entry.banTcg);
+    if (entry.count > maxAllowed) {
+      warnings.push(
+        `${entry.name} (${entry.banTcg}: max ${maxAllowed}, kamu punya ${entry.count})`
+      );
+    }
+  }
+  return warnings;
+}
+
 export function buildShuffledMainPool(main: DeckCardEntry[]): DeckCardEntry[] {
   const pool: DeckCardEntry[] = [];
   for (const entry of main) {
@@ -117,7 +154,6 @@ export function buildShuffledMainPool(main: DeckCardEntry[]): DeckCardEntry[] {
       pool.push(entry);
     }
   }
-  // Fisher-Yates shuffle
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -136,4 +172,35 @@ export function exportDeckToYdk(deck: DeckState): string {
   }
   lines.push("!side");
   return lines.join("\n");
+}
+
+export function parseYdkText(raw: string): { mainIds: number[]; extraIds: number[] } {
+  const mainIds: number[] = [];
+  const extraIds: number[] = [];
+  let section: "main" | "extra" | "side" = "main";
+
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (trimmed === "#main") {
+      section = "main";
+      continue;
+    }
+    if (trimmed === "#extra") {
+      section = "extra";
+      continue;
+    }
+    if (trimmed === "!side") {
+      section = "side";
+      continue;
+    }
+    if (trimmed.startsWith("#")) continue;
+
+    const id = Number(trimmed);
+    if (!Number.isInteger(id) || id <= 0) continue;
+    if (section === "main") mainIds.push(id);
+    else if (section === "extra") extraIds.push(id);
+  }
+
+  return { mainIds, extraIds };
 }
