@@ -1,4 +1,5 @@
-import { ArrowLeft, Minus, Plus } from "lucide-react";
+import { useState } from "react";
+import { ArrowLeft, Check, Link2, Minus, Plus } from "lucide-react";
 import type { YgoCard } from "../lib/ygoApi";
 import type { DuelCopy } from "../lib/i18n";
 import { MAX_COPIES } from "../lib/deckEngine";
@@ -10,6 +11,7 @@ interface CardDetailProps {
   onBack: () => void;
   onAdd: (card: YgoCard) => void;
   onRemove: (cardId: number) => void;
+  onSelectArchetype: (archetype: string) => void;
 }
 
 export function CardDetail({
@@ -19,10 +21,23 @@ export function CardDetail({
   onBack,
   onAdd,
   onRemove,
+  onSelectArchetype,
 }: CardDetailProps) {
+  const [copied, setCopied] = useState(false);
+
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore
+    }
+  }
+
   return (
     <article className="space-y-8">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
           onClick={onBack}
@@ -33,6 +48,24 @@ export function CardDetail({
         </button>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="px-3 py-2 rounded-xl border border-[#E4E4E8] bg-white text-xs font-semibold text-[#141416] hover:bg-[#F5F5F7] inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            {copied ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                <span>{copy.copied}</span>
+              </>
+            ) : (
+              <>
+                <Link2 className="w-3.5 h-3.5" />
+                <span>{copy.copyLink}</span>
+              </>
+            )}
+          </button>
+
           {copies > 0 && (
             <button
               type="button"
@@ -86,9 +119,13 @@ export function CardDetail({
                 </span>
               )}
               {card.archetype && (
-                <span className="px-2.5 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => onSelectArchetype(card.archetype!)}
+                  className="px-2.5 py-0.5 rounded-md bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-semibold cursor-pointer"
+                >
                   {card.archetype}
-                </span>
+                </button>
               )}
               {card.banTcg && (
                 <span className="px-2.5 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200 text-xs font-semibold">
@@ -132,6 +169,14 @@ export function CardDetail({
                 <dd className="font-semibold text-[#141416] mt-0.5 tabular-nums">
                   {card.atk}
                   {card.def !== undefined ? ` / ${card.def}` : ""}
+                </dd>
+              </div>
+            )}
+            {card.priceUsd > 0 && (
+              <div>
+                <dt className="text-xs text-[#8E8E95]">{copy.marketPrice}</dt>
+                <dd className="font-semibold text-emerald-700 mt-0.5 tabular-nums">
+                  ${card.priceUsd.toFixed(2)}
                 </dd>
               </div>
             )}

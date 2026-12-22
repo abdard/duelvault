@@ -1,22 +1,37 @@
-import { useState } from "react";
-import { Download, Minus, Plus, Shuffle, X } from "lucide-react";
+import { useRef, useState } from "react";
 import {
+  AlertTriangle,
+  Download,
+  Loader2,
+  Minus,
+  Plus,
+  Shuffle,
+  Upload,
+  X,
+} from "lucide-react";
+import {
+  addCardToDeck,
   buildShuffledMainPool,
   countDeckCards,
   exportDeckToYdk,
+  getBanlistWarnings,
+  getDeckTotalPriceUsd,
   getMainDeckRatios,
   MAX_EXTRA_DECK,
   MAX_MAIN_DECK,
+  parseYdkText,
   type DeckCardEntry,
   type DeckState,
 } from "../lib/deckEngine";
 import type { DuelCopy } from "../lib/i18n";
+import { fetchCardsByIds } from "../lib/ygoApi";
 
 interface DeckModalProps {
   open: boolean;
   onClose: () => void;
   deck: DeckState;
   copy: DuelCopy;
+  onReplaceDeck: (next: DeckState) => void;
   onIncrement: (entry: DeckCardEntry) => void;
   onDecrement: (cardId: number) => void;
   onClear: () => void;
@@ -27,18 +42,24 @@ export function DeckModal({
   onClose,
   deck,
   copy,
+  onReplaceDeck,
   onIncrement,
   onDecrement,
   onClear,
 }: DeckModalProps) {
   const [shuffledPool, setShuffledPool] = useState<DeckCardEntry[]>([]);
   const [handSize, setHandSize] = useState(0);
+  const [importing, setImporting] = useState(false);
+  const [notice, setNotice] = useState("");
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
   if (!open) return null;
 
   const mainCount = countDeckCards(deck.main);
   const extraCount = countDeckCards(deck.extra);
   const ratios = getMainDeckRatios(deck.main);
+  const totalUsd = getDeckTotalPriceUsd(deck);
+  const banWarnings = getBanlistWarnings(deck);
   const currentHand = shuffledPool.slice(0, handSize);
 
   function handleDrawNewHand() {
@@ -64,6 +85,31 @@ export function DeckModal({
     URL.revokeObjectURL(url);
   }
 
+  async function handleImportYdk(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImporting(true);
+    try {
+      const text = await file.text();
+      const { mainIds, extraIds } = parseYdkText(text);
+      const allIds = [...mainIds, ...extraIds];
+      const fetched = await fetchCardsByIds(allIds);
+      const cardMap = new Map(fetched.map((c) => [c.id, c]));
+
+      let nextDeck: DeckState = { main: [], extra: [] };
+      for (const id of allIds) {
+        const card = cardMap.get(id);
+        if (card) nextDeck = addCardToDeck(nextDeck, card);
+      }
+      onReplaceDeck(nextDeck);
+      setNotice(copy.importYdkSuccess);
+      setTimeout(() => setNotice(""), 2500);
+    } finally {
+      setImporting(false);
+      e.target.value = "";
+    }
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/30 p-0 sm:p-4"
@@ -73,7 +119,7 @@ export function DeckModal({
         className="w-full sm:max-w-2xl max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white border border-[#ECECEF] p-5 sm:p-6 shadow-xl space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold text-[#141416]">
               {copy.deckModalTitle}
@@ -82,6 +128,7 @@ export function DeckModal({
               {copy.mainDeck}: {mainCount}/{MAX_MAIN_DECK} · {copy.extraDeck}:{" "}
               {extraCount}/{MAX_EXTRA_DECK} ({ratios.monsters} {copy.monsters},{" "}
               {ratios.spells} {copy.spells}, {ratios.traps} {copy.traps})
+              {totalUsd > 0 ? ` · ${copy.estDeckPrice}: $${totalUsd.toFixed(2)}` : ""}
             </p>
           </div>
           <button
@@ -94,13 +141,31 @@ export function DeckModal({
           </button>
         </div>
 
+        {/* Banlist Warnings */}
+        {banWarnings.length > 0 && (
+          <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-1">
+            <p className="font-bold inline-flex items-center gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5" />
+              {copy.banlistWarningTitle}
+            </p>
+            <ul className="list-disc pl-5 space-y-0.5">
+              {banWarnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {notice && (
+          <p className="text-xs font-medium text-emerald-700">{notice}</p>
+        )}
+
         {mainCount === 0 && extraCount === 0 ? (
-          <p className="text-sm text-[#686870] py-10 text-center">
+          <p className="text-sm text-[#686870] py-8 text-center">
             {copy.emptyDeck}
           </p>
         ) : (
           <>
-            {/* Test Opening Hand Simulator */}
             {mainCount >= 5 && (
               <div className="rounded-2xl bg-[#F7F7F8] border border-[#ECECEF] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -145,7 +210,6 @@ export function DeckModal({
               </div>
             )}
 
-            {/* Main & Extra Lists */}
             {[
               { title: `${copy.mainDeck} (${mainCount})`, list: deck.main },
               { title: `${copy.extraDeck} (${extraCount})`, list: deck.extra },
@@ -201,8 +265,34 @@ export function DeckModal({
                   </div>
                 )
             )}
+          </>
+        )}
 
-            <div className="pt-3 border-t border-[#ECECEF] flex items-center justify-between gap-2">
+        {/* Footer: Import .ydk / Export .ydk / Clear */}
+        <div className="pt-3 border-t border-[#ECECEF] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={importing}
+              onClick={() => fileRef.current?.click()}
+              className="px-3 py-1.5 rounded-xl border border-[#E4E4E8] text-xs font-semibold text-[#141416] hover:bg-[#F5F5F7] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              {importing ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Upload className="w-3.5 h-3.5" />
+              )}
+              <span>{copy.importYdk}</span>
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".ydk,text/plain"
+              onChange={handleImportYdk}
+              className="hidden"
+            />
+
+            {(mainCount > 0 || extraCount > 0) && (
               <button
                 type="button"
                 onClick={() => {
@@ -214,18 +304,20 @@ export function DeckModal({
               >
                 {copy.clearDeck}
               </button>
+            )}
+          </div>
 
-              <button
-                type="button"
-                onClick={handleExportYdk}
-                className="px-3.5 py-2 rounded-xl bg-[#141416] text-white text-xs font-semibold hover:bg-black inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>{copy.exportYdk}</span>
-              </button>
-            </div>
-          </>
-        )}
+          {(mainCount > 0 || extraCount > 0) && (
+            <button
+              type="button"
+              onClick={handleExportYdk}
+              className="px-3.5 py-2 rounded-xl bg-[#141416] text-white text-xs font-semibold hover:bg-black inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{copy.exportYdk}</span>
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -1,13 +1,12 @@
 # DuelVault
 
-Katalog 13.000+ kartu Yu-Gi-Oh!, **Deck Builder**, dan simulasi **Test Opening Hand** berbasis [YGOPRODeck API v7](https://ygoprodeck.com/api-guide/).
+Katalog 14.000+ kartu Yu-Gi-Oh!, **Deck Builder**, **Import/Export `.ydk`**, dan **Mini Duel Arena (Speed Duel vs AI)** berbasis [YGOPRODeck API v7](https://ygoprodeck.com/api-guide/).
 
 ## Fitur Utama
 
-- **Pencarian & Filter Cepat**: Filter berdasarkan nama kartu, *Archetype* populer (*Blue-Eyes, Dark Magician, HERO, Sky Striker, Branded*, dll.), *Attribute*, dan *Card Type* (*Effect, Fusion, Synchro, XYZ, Link, Spell, Trap*), lengkap dengan status **Banlist (TCG/OCG)**.
-- **Deck Builder Resmi (`localStorage`)**: Otomatis memisahkan kartu **Main Deck (maks. 60)** dan **Extra Deck (maks. 15)**, membatasi maksimal 3 salinan per kartu, serta menghitung rasio Monster/Spell/Trap.
-- **Test Opening Hand Simulator**: Kocok Main Deck dengan *Fisher-Yates* lalu tarik 5 kartu awal (+ tombol *Draw +1*) untuk menguji konsistensi tangan pembuka.
-- **Export Format `.ydk`**: Unduh deck dalam format `.ydk` standar YGOPRO / EDOPro.
+- **Mini Duel Arena (Bisa Dimainkan Langsung vs AI)**: Mode Speed Duel `4000 LP` memakai deck kamu sendiri (atau starter deck otomatis), lengkap dengan Summon ATK/DEF, aktivasi Spell/Trap, Direct Attack, giliran AI otomatis, dan log pertarungan.
+- **Katalog 14.000+ Kartu (`?card=...`)**: Filter *Archetype*, *Attribute*, *Level*, *Card Type*, dan pengurutan (*Nama / ATK Tertinggi / Level*), badge *Archetype* yang bisa diklik, harga estimasi pasar (TCGPlayer), serta dukungan tombol **Back** browser & **Salin Link**.
+- **Deck Builder Resmi + Banlist Warning**: Pemisahan otomatis Main Deck (60) & Extra Deck (15), batas 3 salinan, peringatan **Banlist TCG** (*Forbidden/Limited/Semi-Limited*), estimasi total harga deck, **Test Opening Hand**, serta **Import & Export `.ydk`**.
 
 ## Stack
 
